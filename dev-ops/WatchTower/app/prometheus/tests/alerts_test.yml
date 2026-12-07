@@ -1,0 +1,67 @@
+###############################################################################
+# Unit tests for prometheus/alerts.yml
+#
+# Run from dev-ops/WatchTower/app:
+#   docker run --rm -v "$PWD/prometheus:/prometheus-config:ro" \
+#     --entrypoint promtool prom/prometheus:v3.16.0 \
+#     test rules /prometheus-config/tests/alerts_test.yml
+#
+# Series notation: 'a+bxN' = start at a, add b, N more samples.
+#                  '1x8 0x24' = nine samples of 1, then twenty-five of 0.
+# Each sample is one scrape (15s apart).
+###############################################################################
+
+rule_files:
+  - ../alerts.yml
+
+evaluation_interval: 15s
+
+tests:
+
+  # ---------------------------------------------------------------------------
+  # ServiceNotScraping: Prometheus has not received metrics for > 2 minutes.
+  # A failed scrape writes up=0, so "no metrics received" means up == 0.
+  # ---------------------------------------------------------------------------
+  - name: "ServiceNotScraping fires 2m after scrapes start failing"
+    interval: 15s
+    input_series:
+      # Scrapes succeed until 2m, then fail from 2m15s onwards.
+      - series: 'up{job="tracking-service", instance="tracking-service:3002"}'
+        values: '1x8 0x24'
+    alert_rule_test:
+      # 1m45s of failed scrapes: still within the 2-minute grace period.
+      - eval_time: 4m
+        alertname: ServiceNotScraping
+        exp_alerts: []
+      # More than 2 minutes of failed scrapes: firing, with the service named.
+      - eval_time: 4m30s
+        alertname: ServiceNotScraping
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: tracking-service
+              instance: "tracking-service:3002"
+            exp_annotations:
+              summary: "Prometheus is not receiving metrics from tracking-service"
+              description: "Prometheus has failed to scrape /metrics from tracking-service (tracking-service:3002) for more than 2 minutes. No new metrics are being collected for this service. Check that the container is running and that its /metrics endpoint is reachable on the observability network."
+
+  - name: "ServiceNotScraping stays silent while scrapes succeed"
+    interval: 15s
+    input_series:
+      - series: 'up{job="order-service", instance="order-service:3001"}'
+        values: '1x40'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: ServiceNotScraping
+        exp_alerts: []
+
+  - name: "ServiceNotScraping ignores a brief scrape blip shorter than 2m"
+    interval: 15s
+    input_series:
+      # One minute of failed scrapes, then recovery.
+      - series: 'up{job="notification-service", instance="notification-service:3003"}'
+        values: '1x8 0x4 1x20'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: ServiceNotScraping
+        exp_alerts: []
