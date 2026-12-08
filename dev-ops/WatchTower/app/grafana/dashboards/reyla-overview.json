@@ -19,7 +19,7 @@
       }
     ]
   },
-  "description": "Reyla Logistics — WatchTower Observability Dashboard. Monitors HTTP request rates, error rates, service health, and latency across all three micro-services.",
+  "description": "Reyla Logistics — WatchTower Observability Dashboard. Monitors /health status, metrics scrape status, HTTP request rates, 5xx error percentage, and /health response time across all three micro-services.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
@@ -69,11 +69,12 @@
         "textMode": "auto"
       },
       "title": "Order Service Health",
+      "description": "Result of the Blackbox Exporter's request to http://order-service:3001/health (every 15s). UP = HTTP 200, DOWN = any other status or no response. The ServiceDown alert fires when this stays DOWN for more than 1 minute.",
       "type": "stat",
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "expr": "up{job=\"order-service\"}",
+          "expr": "probe_success{job=\"blackbox-health\", service=\"order-service\"}",
           "instant": true,
           "legendFormat": "order-service",
           "refId": "A"
@@ -116,11 +117,12 @@
         "textMode": "auto"
       },
       "title": "Tracking Service Health",
+      "description": "Result of the Blackbox Exporter's request to http://tracking-service:3002/health (every 15s). UP = HTTP 200, DOWN = any other status or no response. The ServiceDown alert fires when this stays DOWN for more than 1 minute.",
       "type": "stat",
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "expr": "up{job=\"tracking-service\"}",
+          "expr": "probe_success{job=\"blackbox-health\", service=\"tracking-service\"}",
           "instant": true,
           "legendFormat": "tracking-service",
           "refId": "A"
@@ -163,11 +165,12 @@
         "textMode": "auto"
       },
       "title": "Notification Service Health",
+      "description": "Result of the Blackbox Exporter's request to http://notification-service:3003/health (every 15s). UP = HTTP 200, DOWN = any other status or no response. The ServiceDown alert fires when this stays DOWN for more than 1 minute.",
       "type": "stat",
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "expr": "up{job=\"notification-service\"}",
+          "expr": "probe_success{job=\"blackbox-health\", service=\"notification-service\"}",
           "instant": true,
           "legendFormat": "notification-service",
           "refId": "A"
@@ -175,8 +178,56 @@
       ]
     },
     {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "mappings": [
+            {
+              "options": {
+                "0": { "color": "orange", "index": 0, "text": "NOT SCRAPED" },
+                "1": { "color": "green",  "index": 1, "text": "SCRAPED"     }
+              },
+              "type": "value"
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "orange", "value": null },
+              { "color": "green",  "value": 1    }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 3, "w": 24, "x": 0, "y": 5 },
+      "id": 10,
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "vertical",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "textMode": "value_and_name"
+      },
+      "title": "Metrics Scrape Status (Prometheus `up`)",
+      "description": "Whether Prometheus' last scrape of each service's /metrics endpoint succeeded. This is a different signal from health: a service can answer /health but fail to serve /metrics, or the reverse. The ServiceNotScraping alert fires when a service shows NOT SCRAPED for more than 2 minutes.",
+      "type": "stat",
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "up{job=~\"order-service|tracking-service|notification-service\"}",
+          "instant": true,
+          "legendFormat": "{{job}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
       "collapsed": false,
-      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 5 },
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 8 },
       "id": 101,
       "title": "Traffic",
       "type": "row"
@@ -214,7 +265,7 @@
         },
         "overrides": []
       },
-      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 6 },
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 9 },
       "id": 1,
       "options": {
         "legend": {
@@ -226,12 +277,12 @@
         "tooltip": { "mode": "multi", "sort": "desc" }
       },
       "title": "HTTP Request Rate (per service)",
-      "description": "Rate of HTTP requests per second, broken down by service. Helps identify traffic spikes and load distribution across Reyla's micro-services.",
+      "description": "Business requests per second for each service, averaged over 1 minute. Prometheus scrapes of /metrics and Docker health checks of /health are excluded, so an idle service shows 0. The `or ... * 0` part keeps every service on the chart at 0 when it has no traffic, instead of showing No data.",
       "type": "timeseries",
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "expr": "sum(rate(http_requests_total[1m])) by (job)",
+          "expr": "sum by (job) (rate(http_requests_total{route!~\"/metrics|/health\"}[1m]))\nor\nsum by (job) (up{job=~\"order-service|tracking-service|notification-service\"}) * 0",
           "legendFormat": "{{job}}",
           "refId": "A"
         }
@@ -245,35 +296,38 @@
           "custom": {
             "axisCenteredZero": false,
             "axisColorMode": "text",
-            "axisLabel": "Errors / sec",
+            "axisLabel": "% of requests",
             "axisPlacement": "auto",
+            "axisSoftMin": 0,
+            "axisSoftMax": 0.1,
             "barAlignment": 0,
             "drawStyle": "line",
             "fillOpacity": 20,
             "gradientMode": "opacity",
             "hideFrom": { "legend": false, "tooltip": false, "viz": false },
-            "lineInterpolation": "smooth",
+            "lineInterpolation": "linear",
             "lineWidth": 2,
             "pointSize": 5,
             "scaleDistribution": { "type": "linear" },
             "showPoints": "never",
             "spanNulls": false,
             "stacking": { "group": "A", "mode": "none" },
-            "thresholdsStyle": { "mode": "off" }
+            "thresholdsStyle": { "mode": "dashed" }
           },
           "mappings": [],
           "thresholds": {
             "mode": "absolute",
             "steps": [
               { "color": "green", "value": null },
-              { "color": "red",   "value": 0.01 }
+              { "color": "red",   "value": 0.05 }
             ]
           },
-          "unit": "reqps"
+          "unit": "percentunit",
+          "decimals": 2
         },
         "overrides": []
       },
-      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 6 },
+      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 9 },
       "id": 2,
       "options": {
         "legend": {
@@ -284,13 +338,13 @@
         },
         "tooltip": { "mode": "multi", "sort": "desc" }
       },
-      "title": "5xx Error Rate (per service)",
-      "description": "Rate of HTTP 5xx server-error responses per second, per service. A non-zero value requires immediate investigation — these indicate server-side failures affecting Reyla customers.",
+      "title": "5xx Error Rate (% of requests, per service)",
+      "description": "Share of each service's business requests that returned an HTTP 5xx status, over a 5-minute window: 5xx requests / all requests. /metrics scrapes and /health checks are excluded. The dashed red line is the 5% threshold of the HighErrorRate alert. Shows 0% when there are no errors or no traffic.",
       "type": "timeseries",
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "expr": "sum(rate(http_requests_total{status=~\"5..\"}[5m])) by (job)",
+          "expr": "(\n  sum by (job) (rate(http_requests_total{status=~\"5..\", route!~\"/metrics|/health\"}[5m]))\n  or\n  sum by (job) (up{job=~\"order-service|tracking-service|notification-service\"}) * 0\n)\n/\nclamp_min(sum by (job) (rate(http_requests_total{route!~\"/metrics|/health\"}[5m])), 1e-9)\nor\nsum by (job) (up{job=~\"order-service|tracking-service|notification-service\"}) * 0",
           "legendFormat": "{{job}}",
           "refId": "A"
         }
@@ -298,7 +352,7 @@
     },
     {
       "collapsed": false,
-      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 15 },
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 18 },
       "id": 102,
       "title": "Total Requests",
       "type": "row"
@@ -320,7 +374,7 @@
         },
         "overrides": []
       },
-      "gridPos": { "h": 4, "w": 8, "x": 0, "y": 16 },
+      "gridPos": { "h": 4, "w": 8, "x": 0, "y": 19 },
       "id": 6,
       "options": {
         "colorMode": "value",
@@ -331,12 +385,12 @@
         "textMode": "auto"
       },
       "title": "Total Requests — order-service",
-      "description": "Cumulative total of HTTP requests handled by the order-service since it started.",
+      "description": "Total business requests handled by order-service since its container last started (Prometheus counters reset to 0 on restart). /metrics scrapes and /health checks are excluded.",
       "type": "stat",
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "expr": "sum(http_requests_total{job=\"order-service\"})",
+          "expr": "sum(http_requests_total{job=\"order-service\", route!~\"/metrics|/health\"}) or vector(0)",
           "instant": true,
           "legendFormat": "order-service",
           "refId": "A"
@@ -360,7 +414,7 @@
         },
         "overrides": []
       },
-      "gridPos": { "h": 4, "w": 8, "x": 8, "y": 16 },
+      "gridPos": { "h": 4, "w": 8, "x": 8, "y": 19 },
       "id": 7,
       "options": {
         "colorMode": "value",
@@ -371,12 +425,12 @@
         "textMode": "auto"
       },
       "title": "Total Requests — tracking-service",
-      "description": "Cumulative total of HTTP requests handled by the tracking-service since it started.",
+      "description": "Total business requests handled by tracking-service since its container last started (Prometheus counters reset to 0 on restart). /metrics scrapes and /health checks are excluded.",
       "type": "stat",
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "expr": "sum(http_requests_total{job=\"tracking-service\"})",
+          "expr": "sum(http_requests_total{job=\"tracking-service\", route!~\"/metrics|/health\"}) or vector(0)",
           "instant": true,
           "legendFormat": "tracking-service",
           "refId": "A"
@@ -400,7 +454,7 @@
         },
         "overrides": []
       },
-      "gridPos": { "h": 4, "w": 8, "x": 16, "y": 16 },
+      "gridPos": { "h": 4, "w": 8, "x": 16, "y": 19 },
       "id": 8,
       "options": {
         "colorMode": "value",
@@ -411,12 +465,12 @@
         "textMode": "auto"
       },
       "title": "Total Requests — notification-service",
-      "description": "Cumulative total of HTTP requests handled by the notification-service since it started.",
+      "description": "Total business requests handled by notification-service since its container last started (Prometheus counters reset to 0 on restart). /metrics scrapes and /health checks are excluded.",
       "type": "stat",
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "expr": "sum(http_requests_total{job=\"notification-service\"})",
+          "expr": "sum(http_requests_total{job=\"notification-service\", route!~\"/metrics|/health\"}) or vector(0)",
           "instant": true,
           "legendFormat": "notification-service",
           "refId": "A"
@@ -425,7 +479,7 @@
     },
     {
       "collapsed": false,
-      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 20 },
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 23 },
       "id": 103,
       "title": "Response Latency",
       "type": "row"
@@ -467,7 +521,7 @@
         },
         "overrides": []
       },
-      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 21 },
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 24 },
       "id": 9,
       "options": {
         "legend": {
@@ -478,14 +532,14 @@
         },
         "tooltip": { "mode": "multi", "sort": "desc" }
       },
-      "title": "P95 Response Latency (per service)",
-      "description": "95th percentile response time per service derived from http_request_duration_seconds_bucket histogram. If the panel shows No Data the services need histogram instrumentation added (the current services use only a Counter).",
+      "title": "/health Response Time (per service)",
+      "description": "How long each /health request made by the Blackbox Exporter took (probe_duration_seconds, measured every 15s). A rising line is an early sign a service is struggling before /health starts failing. The probe times out at 5s. Note: the services do not expose a request-duration histogram, so per-request latency percentiles of business endpoints are not available without changing the services.",
       "type": "timeseries",
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[5m])) by (le, job))",
-          "legendFormat": "p95 - {{job}}",
+          "expr": "probe_duration_seconds{job=\"blackbox-health\"}",
+          "legendFormat": "{{service}}",
           "refId": "A"
         }
       ]
