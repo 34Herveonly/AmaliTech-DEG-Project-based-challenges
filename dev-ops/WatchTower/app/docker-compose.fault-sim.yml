@@ -1,0 +1,44 @@
+###############################################################################
+# Fault simulation overlay — demonstrates the HighErrorRate alert
+#
+# The Reyla services never return HTTP 5xx and their code must not change,
+# so this overlay adds a small test container that pretends to be a service
+# with a configurable share of HTTP 500 responses. The real alert rule,
+# Alertmanager routing and Grafana 5xx panel all react to it.
+#
+# Start (run from the app/ directory, on top of the normal stack):
+#   docker compose -f docker-compose.yml -f docker-compose.fault-sim.yml up -d
+#
+# Change the error share (default 20%), e.g. 3% to show it does NOT fire:
+#   SIM_ERROR_RATIO=0.03 docker compose -f docker-compose.yml -f docker-compose.fault-sim.yml up -d
+#
+# Stop and return to the normal stack:
+#   docker compose up -d --remove-orphans
+###############################################################################
+
+services:
+
+  # Pretend service exposing http_requests_total with status 200/500.
+  error-simulator:
+    image: node:20-alpine
+    container_name: error-simulator
+    user: node
+    command: ["node", "/sim/server.js"]
+    environment:
+      - SIM_REQUESTS_PER_SECOND=${SIM_REQUESTS_PER_SECOND:-10}
+      - SIM_ERROR_RATIO=${SIM_ERROR_RATIO:-0.2}
+    volumes:
+      - ./tools/error-simulator:/sim:ro
+    networks:
+      - observability
+    restart: "no"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Give Prometheus the extra scrape job for the simulator.
+  prometheus:
+    volumes:
+      - ./prometheus/fault-sim/error-simulator.yml:/etc/prometheus/scrape.d/error-simulator.yml:ro

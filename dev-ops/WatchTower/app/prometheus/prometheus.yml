@@ -77,3 +77,11 @@ scrape_configs:
       # Send the scrape itself to the Blackbox Exporter.
       - target_label: __address__
         replacement: blackbox-exporter:9115
+
+# ---------------------------------------------------------------------------
+# Extra scrape jobs, loaded from separate files if any are mounted.
+# Empty in the normal stack. docker-compose.fault-sim.yml mounts the
+# error-simulator job here to demonstrate the HighErrorRate alert.
+# ---------------------------------------------------------------------------
+scrape_config_files:
+  - /etc/prometheus/scrape.d/*.yml

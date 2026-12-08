@@ -1,0 +1,10 @@
+###############################################################################
+# Scrape job for the error simulator (test tool, not a Reyla service).
+# Mounted into /etc/prometheus/scrape.d/ only by docker-compose.fault-sim.yml.
+###############################################################################
+
+scrape_configs:
+  - job_name: 'error-simulator'
+    static_configs:
+      - targets: ['error-simulator:9200']
+    metrics_path: /metrics

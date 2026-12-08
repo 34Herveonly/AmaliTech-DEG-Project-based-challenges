@@ -94,6 +94,98 @@ tests:
         exp_alerts: []
 
   # ---------------------------------------------------------------------------
+  # HighErrorRate: more than 5% of business requests returned 5xx over a
+  # 5-minute window. /metrics and /health requests are not counted.
+  # Rates per 15s sample: '+15' = 1 req/s, '+1.6667' = 0.111 req/s.
+  # ---------------------------------------------------------------------------
+  - name: "HighErrorRate fires when 10% of requests are 5xx"
+    interval: 15s
+    input_series:
+      - series: 'http_requests_total{job="order-service", method="POST", route="/orders", status="201"}'
+        values: '0+15x80'
+      # The 500 series exists at 0, then errors start at 5m (10% of traffic).
+      - series: 'http_requests_total{job="order-service", method="POST", route="/orders", status="500"}'
+        values: '0x20 0+1.6667x60'
+    alert_rule_test:
+      # 2 minutes after errors start, the 5m window is still below 5%.
+      - eval_time: 7m
+        alertname: HighErrorRate
+        exp_alerts: []
+      # Once the 5m window is full of 10%-error traffic: firing.
+      - eval_time: 13m
+        alertname: HighErrorRate
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: order-service
+            exp_annotations:
+              summary: "High 5xx error rate on order-service"
+              description: "10% of business requests to order-service returned an HTTP 5xx error over the last 5 minutes (threshold: 5%). /metrics and /health requests are not counted."
+
+  - name: "HighErrorRate stays silent at 4% errors"
+    interval: 15s
+    input_series:
+      - series: 'http_requests_total{job="order-service", method="GET", route="/orders", status="200"}'
+        values: '0+24x60'
+      - series: 'http_requests_total{job="order-service", method="GET", route="/orders", status="500"}'
+        values: '0+1x60'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: HighErrorRate
+        exp_alerts: []
+
+  - name: "HighErrorRate ignores 4xx client errors"
+    interval: 15s
+    input_series:
+      - series: 'http_requests_total{job="tracking-service", method="GET", route="/track/:id", status="200"}'
+        values: '0+15x60'
+      # 50% of requests are 404 Not Found: a client error, not a server error.
+      - series: 'http_requests_total{job="tracking-service", method="GET", route="/track/:id", status="404"}'
+        values: '0+15x60'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: HighErrorRate
+        exp_alerts: []
+
+  - name: "HighErrorRate stays silent when there is no traffic"
+    interval: 15s
+    input_series:
+      # Counters exist but never increase: 0/0 must not raise an alert.
+      - series: 'http_requests_total{job="notification-service", method="POST", route="/notify", status="202"}'
+        values: '5x60'
+      - series: 'http_requests_total{job="notification-service", method="POST", route="/notify", status="500"}'
+        values: '1x60'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: HighErrorRate
+        exp_alerts: []
+
+  - name: "HighErrorRate is not diluted by /metrics and /health traffic"
+    interval: 15s
+    input_series:
+      # Low business traffic: 0.05 req/s OK + 0.01 req/s 500  => 16.67% errors.
+      - series: 'http_requests_total{job="notification-service", method="POST", route="/notify", status="202"}'
+        values: '0+0.75x60'
+      - series: 'http_requests_total{job="notification-service", method="POST", route="/notify", status="500"}'
+        values: '0+0.15x60'
+      # Heavy self-traffic (0.3 req/s). If it were counted, errors would be
+      # only 0.01 / 0.36 = 2.8% and the alert would wrongly stay silent.
+      - series: 'http_requests_total{job="notification-service", method="GET", route="/metrics", status="200"}'
+        values: '0+3x60'
+      - series: 'http_requests_total{job="notification-service", method="GET", route="/health", status="200"}'
+        values: '0+1.5x60'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HighErrorRate
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: notification-service
+            exp_annotations:
+              summary: "High 5xx error rate on notification-service"
+              description: "16.67% of business requests to notification-service returned an HTTP 5xx error over the last 5 minutes (threshold: 5%). /metrics and /health requests are not counted."
+
+  # ---------------------------------------------------------------------------
   # ServiceNotScraping: Prometheus has not received metrics for > 2 minutes.
   # A failed scrape writes up=0, so "no metrics received" means up == 0.
   # ---------------------------------------------------------------------------

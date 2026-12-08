@@ -27,21 +27,33 @@ groups:
 
       # -----------------------------------------------------------------------
       # Alert: HighErrorRate
-      # Triggers when 5xx errors exceed 5% of total requests over 5 minutes.
+      # Triggers when more than 5% of a service's requests return HTTP 5xx,
+      # measured over a 5-minute window:  5xx requests / all requests.
+      #
+      # - [5m] is the 5-minute evaluation window from the requirement.
+      # - /metrics (Prometheus scrapes) and /health (health checks) are
+      #   excluded from both sides. They are not customer traffic and would
+      #   otherwise dilute the percentage and hide real errors.
+      # - for: 1m requires the condition to hold on consecutive evaluations
+      #   for a minute, so a single momentary spike does not page anyone,
+      #   without adding another full 5 minutes of delay.
+      # - With no traffic the division is 0/0, which returns no result, so
+      #   an idle service never raises this alert.
+      # The Grafana "5xx Error Rate" panel uses the same calculation.
       # -----------------------------------------------------------------------
       - alert: HighErrorRate
         expr: |
           (
-            sum(rate(http_requests_total{status=~"5.."}[5m])) by (job)
+            sum by (job) (rate(http_requests_total{status=~"5..", route!~"/metrics|/health"}[5m]))
             /
-            sum(rate(http_requests_total[5m])) by (job)
+            sum by (job) (rate(http_requests_total{route!~"/metrics|/health"}[5m]))
           ) > 0.05
-        for: 5m
+        for: 1m
         labels:
           severity: warning
         annotations:
           summary: "High 5xx error rate on {{ $labels.job }}"
-          description: "Service {{ $labels.job }} has a 5xx error rate above 5% over the last 5 minutes. Current value: {{ $value | humanizePercentage }}."
+          description: "{{ $value | humanizePercentage }} of business requests to {{ $labels.job }} returned an HTTP 5xx error over the last 5 minutes (threshold: 5%). /metrics and /health requests are not counted."
 
       # -----------------------------------------------------------------------
       # Alert: ServiceNotScraping
