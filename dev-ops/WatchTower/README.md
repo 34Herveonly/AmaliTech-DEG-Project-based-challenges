@@ -234,36 +234,94 @@ docker compose start tracking-service
 
 ## Log Commands
 
-The `docker-compose.yml` configures Docker to use the `json-file` log driver on all app services, writing structured logs capped at 10 MB per file (3 files max per service before rotation).
+### How logging is configured
+
+Every container in `docker-compose.yml` uses Docker's **`json-file` log driver** (shared `x-logging` block):
+
+| Option | Value | Effect |
+|---|---|---|
+| `driver` | `json-file` | Each line a container writes is stored as a JSON object with the text, the stream it came from (`stdout`/`stderr`) and a timestamp |
+| `max-size` / `max-file` | `10m` / `3` | Log files rotate at 10 MB and only 3 are kept, so each container uses at most ~30 MB of disk |
+| `labels` | `com.docker.compose.service` | Adds the Compose service name to every stored entry, e.g. `"attrs":{"com.docker.compose.service":"order-service"}` |
+
+You can confirm the driver with `docker inspect order-service --format '{{.HostConfig.LogConfig.Type}}'` (prints `json-file`), and see the service attribute on each line with `docker logs --details order-service`.
+
+**What the services write.** The service code was not changed, so the logs show exactly what it already emits:
+
+- **Normal events** — one JSON object per line on **stdout**, e.g. startup and `notification_sent` events.
+- **Errors** — when a request fails inside Express (for example a request body that is not valid JSON), Express prints a **plain-text stack trace on stderr**: a header line such as `SyntaxError: …` or `URIError: …`, followed by `at …` lines. The services never log `"level":"error"` themselves.
+
+The error filter below is built around that real output.
 
 ### View live logs from all services at once
+
+Run from the `app/` directory:
 
 ```bash
 docker compose logs -f order-service tracking-service notification-service
 ```
 
-Example output:
+`-f` keeps streaming new lines as they arrive (stop with `Ctrl+C`). Add `--tail 20` to start from the last 20 lines instead of the full history.
+
+Example output — captured while sending two notifications, one malformed order and one malformed tracking URL (stack trace shortened):
 
 ```
-order-service        | {"level":"info","service":"order-service","msg":"Server started","port":3001}
-tracking-service     | {"level":"info","service":"tracking-service","msg":"Server started","port":3002}
-notification-service | {"level":"info","service":"notification-service","msg":"Server started","port":3003}
-order-service        | {"level":"info","service":"order-service","msg":"GET /health","status":200,"duration_ms":2}
+notification-service  | {"level":"info","service":"notification-service","event":"notification_sent","recipient":"+233244000111","message":"Order ORD-1042 is out for delivery"}
+order-service         | SyntaxError: Unexpected token 'p', "{"item": parcel, "q"... is not valid JSON
+order-service         |     at JSON.parse (<anonymous>)
+order-service         |     at parse (/app/node_modules/body-parser/lib/types/json.js:92:19)
+order-service         |     ...
+notification-service  | {"level":"info","service":"notification-service","event":"notification_sent","recipient":"+233244000222","message":"Shipment SHP-002 delivered"}
+tracking-service      | URIError: Failed to decode param '%E0%A4%A'
 ```
 
 ### Filter logs to show only errors from a specific service
 
+Bash (Linux, macOS, Git Bash on Windows):
+
 ```bash
-docker compose logs order-service 2>&1 | grep '"level":"error"'
+docker compose logs order-service | grep -E '"level":"error"|[A-Za-z]*Error:'
 ```
 
-Example output:
+PowerShell (Windows):
+
+```powershell
+docker compose logs order-service | Select-String -Pattern '"level":"error"|[A-Za-z]*Error:'
+```
+
+The pattern matches the header line of every error stack trace (`SyntaxError:`, `URIError:`, `TypeError:`, `PayloadTooLargeError:` …) and would also match JSON lines with `"level":"error"`. It never matches the normal `"level":"info"` lines. Replace `order-service` with any service name.
+
+Example output (after sending one request with a malformed JSON body):
 
 ```
-order-service | {"level":"error","service":"order-service","msg":"Unhandled exception","stack":"Error: ..."}
+order-service  | SyntaxError: Unexpected token 'p', "{"item": parcel, "q"... is not valid JSON
 ```
 
-> If no errors have occurred, this command returns no output — which is the expected result on a healthy service.
+To include the first lines of each stack trace, add context: `grep -E -A 3 '…'` (Bash) or `Select-String … -Context 0,3` (PowerShell):
+
+```
+order-service  | SyntaxError: Unexpected token 'p', "{"item": parcel, "q"... is not valid JSON
+order-service  |     at JSON.parse (<anonymous>)
+order-service  |     at parse (/app/node_modules/body-parser/lib/types/json.js:92:19)
+order-service  |     at /app/node_modules/body-parser/lib/read.js:128:18
+```
+
+If a service has had no errors, the command prints nothing — the expected result for a healthy service.
+
+**Alternative — filter by stream.** Because the `json-file` driver records which stream every line came from, `docker logs` (not `docker compose logs`, which merges the streams) can show stderr only — i.e. complete error stack traces and nothing else:
+
+```bash
+docker logs order-service 2>&1 >/dev/null
+```
+
+**To reproduce the errors above:**
+
+```bash
+curl -X POST -H "Content-Type: application/json" -d '{"item": parcel, "quantity": 1}' http://localhost:3001/orders   # 400, logs SyntaxError
+curl "http://localhost:3002/track/%E0%A4%A"                                                       # 400, logs URIError
+```
+
+> Limitation: errors Express handles without throwing (e.g. `400 item and quantity are required`, `404 Shipment not found`) are returned to the client but not logged by the services, so no log filter can show them. They are still visible as metrics (`http_requests_total{status="400"}`).
 
 ---
 

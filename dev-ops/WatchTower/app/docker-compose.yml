@@ -9,13 +9,17 @@ networks:
 
 # ---------------------------------------------------------------------------
 # Re-usable logging block (YAML anchor)
+# json-file stores every stdout/stderr line as a JSON object, e.g.
+#   {"log":"...","stream":"stderr","attrs":{"com.docker.compose.service":"order-service"},"time":"..."}
+# - max-size/max-file: rotate at 10 MB, keep 3 files (≤ 30 MB per container)
+# - labels: copy the Compose service name into each entry's "attrs"
 # ---------------------------------------------------------------------------
 x-logging: &default-logging
   driver: "json-file"
   options:
     max-size: "10m"
     max-file: "3"
-    labels: "service"
+    labels: "com.docker.compose.service"
 
 services:
 
