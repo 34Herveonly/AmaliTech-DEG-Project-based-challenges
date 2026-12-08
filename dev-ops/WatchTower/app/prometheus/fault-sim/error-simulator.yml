@@ -7,4 +7,8 @@ scrape_configs:
   - job_name: 'error-simulator'
     static_configs:
       - targets: ['error-simulator:9200']
+        # Same label every other job sets: alerts carry `service`, which
+        # Alertmanager groups and inhibits on.
+        labels:
+          service: 'error-simulator'
     metrics_path: /metrics
