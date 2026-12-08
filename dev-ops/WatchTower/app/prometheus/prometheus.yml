@@ -24,23 +24,31 @@ rule_files:
 # ---------------------------------------------------------------------------
 # Scrape targets — one job per micro-service
 # Service names match Docker Compose service names (used as DNS hostnames
-# inside the shared `observability` network).
+# inside the shared `observability` network). Every job also sets a
+# `service` label, so alerts about the same service can be correlated
+# (Alertmanager inhibition) whichever job produced them.
 # ---------------------------------------------------------------------------
 scrape_configs:
 
   - job_name: 'order-service'
     static_configs:
       - targets: ['order-service:3001']
+        labels:
+          service: order-service
     metrics_path: /metrics
 
   - job_name: 'tracking-service'
     static_configs:
       - targets: ['tracking-service:3002']
+        labels:
+          service: tracking-service
     metrics_path: /metrics
 
   - job_name: 'notification-service'
     static_configs:
       - targets: ['notification-service:3003']
+        labels:
+          service: notification-service
     metrics_path: /metrics
 
   # ---------------------------------------------------------------------------

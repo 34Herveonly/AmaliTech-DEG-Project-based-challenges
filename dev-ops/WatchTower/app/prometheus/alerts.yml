@@ -44,9 +44,9 @@ groups:
       - alert: HighErrorRate
         expr: |
           (
-            sum by (job) (rate(http_requests_total{status=~"5..", route!~"/metrics|/health"}[5m]))
+            sum by (job, service) (rate(http_requests_total{status=~"5..", route!~"/metrics|/health"}[5m]))
             /
-            sum by (job) (rate(http_requests_total{route!~"/metrics|/health"}[5m]))
+            sum by (job, service) (rate(http_requests_total{route!~"/metrics|/health"}[5m]))
           ) > 0.05
         for: 1m
         labels:

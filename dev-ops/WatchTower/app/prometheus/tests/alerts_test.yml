@@ -51,7 +51,7 @@ tests:
     interval: 15s
     input_series:
       # Metrics scraping keeps working the whole time ...
-      - series: 'up{job="notification-service", instance="notification-service:3003"}'
+      - series: 'up{job="notification-service", service="notification-service", instance="notification-service:3003"}'
         values: '1x40'
       # ... but /health returns non-200 from 2m15s onwards.
       - series: 'probe_success{job="blackbox-health", service="notification-service", instance="http://notification-service:3003/health"}'
@@ -101,10 +101,10 @@ tests:
   - name: "HighErrorRate fires when 10% of requests are 5xx"
     interval: 15s
     input_series:
-      - series: 'http_requests_total{job="order-service", method="POST", route="/orders", status="201"}'
+      - series: 'http_requests_total{job="order-service", service="order-service", method="POST", route="/orders", status="201"}'
         values: '0+15x80'
       # The 500 series exists at 0, then errors start at 5m (10% of traffic).
-      - series: 'http_requests_total{job="order-service", method="POST", route="/orders", status="500"}'
+      - series: 'http_requests_total{job="order-service", service="order-service", method="POST", route="/orders", status="500"}'
         values: '0x20 0+1.6667x60'
     alert_rule_test:
       # 2 minutes after errors start, the 5m window is still below 5%.
@@ -118,6 +118,7 @@ tests:
           - exp_labels:
               severity: warning
               job: order-service
+              service: order-service
             exp_annotations:
               summary: "High 5xx error rate on order-service"
               description: "10% of business requests to order-service returned an HTTP 5xx error over the last 5 minutes (threshold: 5%). /metrics and /health requests are not counted."
@@ -164,15 +165,15 @@ tests:
     interval: 15s
     input_series:
       # Low business traffic: 0.05 req/s OK + 0.01 req/s 500  => 16.67% errors.
-      - series: 'http_requests_total{job="notification-service", method="POST", route="/notify", status="202"}'
+      - series: 'http_requests_total{job="notification-service", service="notification-service", method="POST", route="/notify", status="202"}'
         values: '0+0.75x60'
-      - series: 'http_requests_total{job="notification-service", method="POST", route="/notify", status="500"}'
+      - series: 'http_requests_total{job="notification-service", service="notification-service", method="POST", route="/notify", status="500"}'
         values: '0+0.15x60'
       # Heavy self-traffic (0.3 req/s). If it were counted, errors would be
       # only 0.01 / 0.36 = 2.8% and the alert would wrongly stay silent.
-      - series: 'http_requests_total{job="notification-service", method="GET", route="/metrics", status="200"}'
+      - series: 'http_requests_total{job="notification-service", service="notification-service", method="GET", route="/metrics", status="200"}'
         values: '0+3x60'
-      - series: 'http_requests_total{job="notification-service", method="GET", route="/health", status="200"}'
+      - series: 'http_requests_total{job="notification-service", service="notification-service", method="GET", route="/health", status="200"}'
         values: '0+1.5x60'
     alert_rule_test:
       - eval_time: 10m
@@ -181,6 +182,7 @@ tests:
           - exp_labels:
               severity: warning
               job: notification-service
+              service: notification-service
             exp_annotations:
               summary: "High 5xx error rate on notification-service"
               description: "16.67% of business requests to notification-service returned an HTTP 5xx error over the last 5 minutes (threshold: 5%). /metrics and /health requests are not counted."
@@ -193,7 +195,7 @@ tests:
     interval: 15s
     input_series:
       # Scrapes succeed until 2m, then fail from 2m15s onwards.
-      - series: 'up{job="tracking-service", instance="tracking-service:3002"}'
+      - series: 'up{job="tracking-service", service="tracking-service", instance="tracking-service:3002"}'
         values: '1x8 0x24'
     alert_rule_test:
       # 1m45s of failed scrapes: still within the 2-minute grace period.
@@ -207,6 +209,7 @@ tests:
           - exp_labels:
               severity: warning
               job: tracking-service
+              service: tracking-service
               instance: "tracking-service:3002"
             exp_annotations:
               summary: "Prometheus is not receiving metrics from tracking-service"
@@ -215,7 +218,7 @@ tests:
   - name: "ServiceNotScraping stays silent while scrapes succeed"
     interval: 15s
     input_series:
-      - series: 'up{job="order-service", instance="order-service:3001"}'
+      - series: 'up{job="order-service", service="order-service", instance="order-service:3001"}'
         values: '1x40'
     alert_rule_test:
       - eval_time: 10m
@@ -226,7 +229,7 @@ tests:
     interval: 15s
     input_series:
       # One minute of failed scrapes, then recovery.
-      - series: 'up{job="notification-service", instance="notification-service:3003"}'
+      - series: 'up{job="notification-service", service="notification-service", instance="notification-service:3003"}'
         values: '1x8 0x4 1x20'
     alert_rule_test:
       - eval_time: 6m

@@ -11,7 +11,9 @@
 ###############################################################################
 
 global:
-  # How long Alertmanager waits before re-sending a resolved notification
+  # If an alert stops being updated by its source, Alertmanager treats it as
+  # resolved after this long. Prometheus always sends an explicit end time,
+  # so this is only a fallback for other alert sources.
   resolve_timeout: 5m
 
 # ---------------------------------------------------------------------------
@@ -35,15 +37,15 @@ route:
 
   routes:
     # Critical alerts → immediate webhook
-    - match:
-        severity: critical
+    - matchers:
+        - severity="critical"
       receiver: webhook-critical
       group_wait: 30s       # shorter wait for critical
       repeat_interval: 15m  # remind every 15 minutes until resolved
 
     # Warning alerts → standard webhook
-    - match:
-        severity: warning
+    - matchers:
+        - severity="warning"
       receiver: webhook-warning
       group_wait: 5m
       repeat_interval: 1h
@@ -73,12 +75,19 @@ receivers:
 
 # ---------------------------------------------------------------------------
 # Inhibition rules
-# Prevent warning alerts firing when a critical alert is already active
-# for the same job, avoiding alert noise.
+# While ServiceDown (critical) is firing for a service, mute that same
+# service's warning notifications (ServiceNotScraping, HighErrorRate).
+# In a full outage both ServiceDown and ServiceNotScraping are true; the
+# on-call engineer needs one page, not a page plus a redundant warning.
+# Muted alerts remain visible in Prometheus and in the Alertmanager UI.
+#
+# `service` is the label every alert carries (set on all scrape jobs in
+# prometheus.yml), so it is what ties a critical alert to its warnings.
 # ---------------------------------------------------------------------------
 inhibit_rules:
-  - source_match:
-      severity: critical
-    target_match:
-      severity: warning
-    equal: ['alertname', 'job']
+  - source_matchers:
+      - alertname="ServiceDown"
+      - severity="critical"
+    target_matchers:
+      - severity="warning"
+    equal: ['service']
