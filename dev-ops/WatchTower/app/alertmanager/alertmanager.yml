@@ -6,8 +6,9 @@
 #   severity=warning   → webhook-warning receiver (grouped, less urgent)
 #   default            → webhook-warning (catch-all)
 #
-# Replace the webhook URLs with real endpoints (PagerDuty, Slack, email, etc.)
-# before deploying to production.
+# Both receivers post to the local alert-receiver container, which logs each
+# notification (docker compose logs -f alert-receiver). For production, swap
+# the URLs for real endpoints (PagerDuty, Slack, OpsGenie, ...).
 ###############################################################################
 
 global:
@@ -55,23 +56,20 @@ route:
 # ---------------------------------------------------------------------------
 receivers:
 
-  # CRITICAL — Replace the URL with your real alerting endpoint
-  # (e.g., PagerDuty webhook, Slack incoming webhook, OpsGenie, etc.)
+  # CRITICAL — local receiver; replace with your real paging endpoint
+  # (PagerDuty webhook, Slack incoming webhook, OpsGenie, ...)
   - name: webhook-critical
     webhook_configs:
-      - url: 'https://webhook.site/replace-with-your-critical-url'
+      - url: 'http://alert-receiver:9095/critical'
         send_resolved: true
-        http_config:
-          # Add Authorization or custom headers here if required by your webhook
-          {}
+        # Add Authorization or custom headers under http_config if your
+        # real endpoint requires them.
 
-  # WARNING — Replace the URL with your real alerting endpoint
+  # WARNING — local receiver; replace with your real endpoint
   - name: webhook-warning
     webhook_configs:
-      - url: 'https://webhook.site/replace-with-your-warning-url'
+      - url: 'http://alert-receiver:9095/warning'
         send_resolved: true
-        http_config:
-          {}
 
 # ---------------------------------------------------------------------------
 # Inhibition rules

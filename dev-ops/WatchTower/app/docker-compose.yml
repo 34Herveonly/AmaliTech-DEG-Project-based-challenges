@@ -210,6 +210,32 @@ services:
       timeout: 10s
       retries: 3
       start_period: 15s
+    depends_on:
+      - alert-receiver
+
+  # -------------------------------------------------------------------------
+  # 6b. Alert receiver — local stand-in for a real webhook (Slack, PagerDuty)
+  # Alertmanager posts notifications here; each alert is written to the log:
+  #   docker compose logs -f alert-receiver
+  # Internal only (no host port). See tools/alert-receiver/server.js.
+  # -------------------------------------------------------------------------
+  alert-receiver:
+    image: node:20-alpine
+    container_name: alert-receiver
+    user: node
+    command: ["node", "/receiver/server.js"]
+    volumes:
+      - ./tools/alert-receiver:/receiver:ro
+    networks:
+      - observability
+    restart: unless-stopped
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:9095/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
 
 # ---------------------------------------------------------------------------
 # Named volumes for persistent data
