@@ -8,16 +8,22 @@ groups:
 
       # -----------------------------------------------------------------------
       # Alert: ServiceDown
-      # Triggers when Prometheus cannot reach a service target.
+      # Triggers when a service's /health endpoint returns non-200 (or does
+      # not answer) for more than 1 minute.
+      #
+      # probe_success comes from the Blackbox Exporter (job blackbox-health),
+      # which requests /health directly. This is deliberately NOT based on
+      # `up`: `up` only says whether /metrics could be scraped, and a service
+      # can serve /metrics while its /health check is failing.
       # -----------------------------------------------------------------------
       - alert: ServiceDown
-        expr: up == 0
+        expr: probe_success{job="blackbox-health"} == 0
         for: 1m
         labels:
           severity: critical
         annotations:
-          summary: "Service {{ $labels.job }} is down"
-          description: "The service {{ $labels.job }} has been unreachable for more than 1 minute. Immediate investigation required."
+          summary: "{{ $labels.service }} is down: /health is failing"
+          description: "The /health endpoint of {{ $labels.service }} ({{ $labels.instance }}) has returned a non-200 response or no response for more than 1 minute. Customers are likely affected. Investigate immediately."
 
       # -----------------------------------------------------------------------
       # Alert: HighErrorRate

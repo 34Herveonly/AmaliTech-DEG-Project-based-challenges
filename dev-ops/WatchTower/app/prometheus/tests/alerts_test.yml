@@ -19,6 +19,81 @@ evaluation_interval: 15s
 tests:
 
   # ---------------------------------------------------------------------------
+  # ServiceDown: a service's /health returns non-200 (or does not answer)
+  # for more than 1 minute. probe_success comes from the Blackbox Exporter,
+  # which requests /health directly every 15s.
+  # ---------------------------------------------------------------------------
+  - name: "ServiceDown fires 1m after /health starts failing"
+    interval: 15s
+    input_series:
+      # /health answers 200 until 2m, then fails from 2m15s onwards.
+      - series: 'probe_success{job="blackbox-health", service="order-service", instance="http://order-service:3001/health"}'
+        values: '1x8 0x24'
+    alert_rule_test:
+      # 45s of failed probes: still within the 1-minute grace period.
+      - eval_time: 3m
+        alertname: ServiceDown
+        exp_alerts: []
+      # More than 1 minute of failed probes: firing.
+      - eval_time: 3m30s
+        alertname: ServiceDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: blackbox-health
+              service: order-service
+              instance: "http://order-service:3001/health"
+            exp_annotations:
+              summary: "order-service is down: /health is failing"
+              description: "The /health endpoint of order-service (http://order-service:3001/health) has returned a non-200 response or no response for more than 1 minute. Customers are likely affected. Investigate immediately."
+
+  - name: "ServiceDown fires when /health fails even though /metrics is still scraped"
+    interval: 15s
+    input_series:
+      # Metrics scraping keeps working the whole time ...
+      - series: 'up{job="notification-service", instance="notification-service:3003"}'
+        values: '1x40'
+      # ... but /health returns non-200 from 2m15s onwards.
+      - series: 'probe_success{job="blackbox-health", service="notification-service", instance="http://notification-service:3003/health"}'
+        values: '1x8 0x32'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: ServiceDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: blackbox-health
+              service: notification-service
+              instance: "http://notification-service:3003/health"
+            exp_annotations:
+              summary: "notification-service is down: /health is failing"
+              description: "The /health endpoint of notification-service (http://notification-service:3003/health) has returned a non-200 response or no response for more than 1 minute. Customers are likely affected. Investigate immediately."
+      # Scrapes never failed, so ServiceNotScraping must stay silent.
+      - eval_time: 4m
+        alertname: ServiceNotScraping
+        exp_alerts: []
+
+  - name: "ServiceDown stays silent while /health returns 200"
+    interval: 15s
+    input_series:
+      - series: 'probe_success{job="blackbox-health", service="tracking-service", instance="http://tracking-service:3002/health"}'
+        values: '1x40'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: ServiceDown
+        exp_alerts: []
+
+  - name: "ServiceDown ignores a single failed probe"
+    interval: 15s
+    input_series:
+      - series: 'probe_success{job="blackbox-health", service="tracking-service", instance="http://tracking-service:3002/health"}'
+        values: '1x8 0 1x20'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ServiceDown
+        exp_alerts: []
+
+  # ---------------------------------------------------------------------------
   # ServiceNotScraping: Prometheus has not received metrics for > 2 minutes.
   # A failed scrape writes up=0, so "no metrics received" means up == 0.
   # ---------------------------------------------------------------------------

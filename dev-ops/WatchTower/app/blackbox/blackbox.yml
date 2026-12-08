@@ -1,0 +1,23 @@
+###############################################################################
+# Blackbox Exporter configuration — Reyla Logistics WatchTower
+#
+# Prometheus asks the exporter to probe each service's /health endpoint.
+# The exporter makes a real HTTP GET and reports the result as metrics:
+#   probe_success            1 if the response was HTTP 200, otherwise 0
+#   probe_http_status_code   the status code actually returned (0 = no answer)
+#   probe_duration_seconds   how long the probe took
+###############################################################################
+
+modules:
+  # Module used for the /health checks (selected by the `module` URL param).
+  http_health_200:
+    prober: http
+    timeout: 5s
+    http:
+      method: GET
+      # The requirement is "/health returns non-200" -> only 200 counts as up.
+      valid_status_codes: [200]
+      # Docker's embedded DNS answers IPv4 for service names.
+      preferred_ip_protocol: ip4
+      # A redirect away from /health is not a healthy answer.
+      follow_redirects: false

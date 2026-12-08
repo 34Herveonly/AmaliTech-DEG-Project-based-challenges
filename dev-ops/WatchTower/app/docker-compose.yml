@@ -114,6 +114,32 @@ services:
       - order-service
       - tracking-service
       - notification-service
+      - blackbox-exporter
+
+  # -------------------------------------------------------------------------
+  # 4b. Blackbox Exporter — probes each service's /health endpoint
+  # Prometheus calls it at /probe?target=<health URL>; it returns
+  # probe_success (1 = HTTP 200, 0 = anything else), used by ServiceDown.
+  # -------------------------------------------------------------------------
+  blackbox-exporter:
+    image: prom/blackbox-exporter:latest
+    container_name: blackbox-exporter
+    ports:
+      - "${BLACKBOX_EXPORTER_PORT:-9115}:9115"
+    volumes:
+      - ./blackbox/blackbox.yml:/etc/blackbox_exporter/config.yml:ro
+    command:
+      - "--config.file=/etc/blackbox_exporter/config.yml"
+    networks:
+      - observability
+    restart: unless-stopped
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:9115/-/healthy"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
 
   # -------------------------------------------------------------------------
   # 5. Grafana

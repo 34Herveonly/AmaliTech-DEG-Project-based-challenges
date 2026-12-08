@@ -42,3 +42,38 @@ scrape_configs:
     static_configs:
       - targets: ['notification-service:3003']
     metrics_path: /metrics
+
+  # ---------------------------------------------------------------------------
+  # Health checks — probes each service's /health via the Blackbox Exporter.
+  #
+  # The `up` metric of the jobs above only says whether /metrics could be
+  # scraped. This job checks /health itself and produces `probe_success`
+  # (1 = HTTP 200, 0 = anything else or no answer), used by ServiceDown.
+  #
+  # Each target below is a /health URL. The relabel rules turn it into a
+  # request to the exporter:  blackbox-exporter:9115/probe?target=<url>
+  # ---------------------------------------------------------------------------
+  - job_name: 'blackbox-health'
+    metrics_path: /probe
+    params:
+      module: [http_health_200]
+    static_configs:
+      - targets: ['http://order-service:3001/health']
+        labels:
+          service: order-service
+      - targets: ['http://tracking-service:3002/health']
+        labels:
+          service: tracking-service
+      - targets: ['http://notification-service:3003/health']
+        labels:
+          service: notification-service
+    relabel_configs:
+      # Pass the /health URL to the exporter as ?target=...
+      - source_labels: [__address__]
+        target_label: __param_target
+      # Keep the /health URL as the instance label for readability.
+      - source_labels: [__param_target]
+        target_label: instance
+      # Send the scrape itself to the Blackbox Exporter.
+      - target_label: __address__
+        replacement: blackbox-exporter:9115

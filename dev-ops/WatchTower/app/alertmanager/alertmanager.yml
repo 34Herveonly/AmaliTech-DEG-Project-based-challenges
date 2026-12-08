@@ -28,8 +28,10 @@ route:
   # another for an ongoing alert
   repeat_interval: 1h
 
-  # Group alerts by severity so critical and warning fire separately
-  group_by: ['alertname', 'severity', 'job']
+  # Group alerts by severity so critical and warning fire separately.
+  # `service` keeps each service in its own notification: ServiceDown alerts
+  # all share job="blackbox-health", so `job` alone would merge them.
+  group_by: ['alertname', 'severity', 'job', 'service']
 
   routes:
     # Critical alerts → immediate webhook
