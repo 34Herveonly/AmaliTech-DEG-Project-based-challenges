@@ -72,7 +72,7 @@ cd watchtower
 cp app/.env.example app/.env
 ```
 
-The defaults in `.env.example` work out of the box for local development. Open the file if you want to change passwords or port numbers.
+Then open `app/.env` and set `GF_SECURITY_ADMIN_PASSWORD` to a password of your choice. It is required: `docker compose` refuses to start without it. The port values are the defaults and can be changed if a port is already in use on your machine. `app/.env` is git-ignored and must never be committed.
 
 ### 3. Start the full stack
 
@@ -91,7 +91,7 @@ This starts all three services, Prometheus, Grafana, and Alertmanager in one com
 | tracking-service | http://localhost:3002/health | Returns `{ "status": "ok" }` |
 | notification-service | http://localhost:3003/health | Returns `{ "status": "ok" }` |
 | Prometheus | http://localhost:9090/targets | All three services show **UP** in green |
-| Grafana | http://localhost:3000 | Dashboard loads automatically (login: `admin` / `reyla2024!`) |
+| Grafana | http://localhost:3000 | Dashboard loads automatically (log in with `GF_SECURITY_ADMIN_USER` / `GF_SECURITY_ADMIN_PASSWORD` from your `app/.env`) |
 | Alertmanager | http://localhost:9093 | UI is accessible, no active alerts at startup |
 
 ### 5. Stop the stack
